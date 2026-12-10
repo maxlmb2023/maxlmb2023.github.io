@@ -1,0 +1,1633 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>反转图 · 关卡编辑器</title>
+<style>
+  :root {
+    --bg: #eef2f8;
+    --canvas-bg: #f6f9fd;
+    --ink: #1b2432;
+    --ink-soft: #5d6a7e;
+    --ink-faint: #8b97a9;
+    --line: #e2e8f1;
+    --card: rgba(255, 255, 255, 0.9);
+    --card-solid: #ffffff;
+    --blue: #2f6fed;
+    --blue-deep: #1f52bb;
+    --green: #16a86b;
+    --orange: #f0801f;
+    --gray-edge: #aab6c6;
+    --danger: #e0463c;
+    --shadow: 0 18px 44px -18px rgba(28, 44, 74, 0.28), 0 2px 8px rgba(28, 44, 74, 0.06);
+    --panel-w: 344px;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    margin: 0;
+    height: 100%;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: "Segoe UI", system-ui, -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+  }
+
+  #board {
+    position: fixed;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+    cursor: default;
+  }
+  #board.panning { cursor: grabbing; }
+  #board.grab { cursor: grab; }
+  #board.pick { cursor: copy; }
+  #board.on-node { cursor: pointer; }
+
+  /* ---------------- 左上角标题 ---------------- */
+  .topbar {
+    position: fixed;
+    left: 22px;
+    top: 20px;
+    padding: 13px 18px 12px;
+    background: var(--card);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid rgba(255, 255, 255, 0.85);
+    border-radius: 16px;
+    box-shadow: var(--shadow);
+    max-width: 330px;
+    pointer-events: none;
+  }
+  .topbar .tb-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .topbar .tb-link {
+    pointer-events: auto;
+    flex: none;
+    font-size: 10.5px;
+    font-weight: 600;
+    color: var(--blue);
+    text-decoration: none;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #f1f6ff;
+    border: 1px solid #dbe8fd;
+    transition: background 0.14s, border-color 0.14s;
+  }
+  .topbar .tb-link:hover { background: #e5eeff; border-color: #c3d9fc; }
+  .topbar .kicker {
+    font-size: 10.5px;
+    letter-spacing: 0.16em;
+    font-weight: 700;
+    color: var(--blue);
+    text-transform: uppercase;
+  }
+  .topbar h1 {
+    margin: 3px 0 0;
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+  .topbar p {
+    margin: 5px 0 0;
+    font-size: 11.5px;
+    line-height: 1.55;
+    color: var(--ink-soft);
+    min-height: 17px;
+  }
+
+  /* ---------------- 缩放条 ---------------- */
+  .zoombar {
+    position: fixed;
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: 22px;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding: 5px;
+    background: var(--card);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid rgba(255, 255, 255, 0.85);
+    border-radius: 13px;
+    box-shadow: var(--shadow);
+    z-index: 5;
+  }
+  .zoombar button {
+    width: 34px;
+    height: 30px;
+    border: 0;
+    border-radius: 9px;
+    background: transparent;
+    color: var(--ink-soft);
+    font-size: 16px;
+    line-height: 1;
+    font-family: inherit;
+    cursor: pointer;
+    transition: background 0.14s, color 0.14s;
+  }
+  .zoombar button:hover { background: #eef2f8; color: var(--ink); }
+  .zoombar .zoom-val {
+    min-width: 52px;
+    text-align: center;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink-soft);
+  }
+  .zoombar .sep { width: 1px; height: 18px; background: var(--line); margin: 0 3px; }
+  .zoombar button.fit { width: auto; padding: 0 11px; font-size: 12px; }
+
+  /* ---------------- 右侧面板 ---------------- */
+  .panel {
+    position: fixed;
+    right: 22px;
+    top: 20px;
+    bottom: 20px;
+    width: var(--panel-w);
+    display: flex;
+    flex-direction: column;
+    background: var(--card);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border: 1px solid rgba(255, 255, 255, 0.85);
+    border-radius: 20px;
+    box-shadow: var(--shadow);
+    overflow: hidden;
+    z-index: 6;
+  }
+
+  .panel-head {
+    padding: 15px 18px 12px;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    border-bottom: 1px solid var(--line);
+    flex: none;
+  }
+  .panel-head .t { font-size: 13px; font-weight: 700; letter-spacing: 0.02em; }
+  .panel-head .s { font-size: 11px; color: var(--ink-faint); font-variant-numeric: tabular-nums; }
+
+  .scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+
+  .sec { padding: 13px 18px 3px; }
+  .sec + .sec { border-top: 1px dashed var(--line); }
+  .sec-t {
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.09em;
+    color: var(--ink-faint);
+    text-transform: uppercase;
+    margin-bottom: 8px;
+  }
+
+  .field { display: block; margin-bottom: 9px; }
+  .field > span {
+    display: block;
+    font-size: 11px;
+    color: var(--ink-soft);
+    margin-bottom: 4px;
+  }
+  .inp {
+    width: 100%;
+    height: 32px;
+    padding: 0 10px;
+    font-family: inherit;
+    font-size: 12.5px;
+    color: var(--ink);
+    background: #fbfcff;
+    border: 1px solid #dfe6f1;
+    border-radius: 9px;
+    outline: none;
+    transition: border-color 0.14s, box-shadow 0.14s, background 0.14s;
+    user-select: text;
+  }
+  .inp:focus {
+    background: #fff;
+    border-color: #a9c6f7;
+    box-shadow: 0 0 0 3px rgba(47, 111, 237, 0.12);
+  }
+  textarea.inp { height: auto; padding: 7px 10px; resize: none; line-height: 1.5; }
+  .inp.mono { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: 12px; }
+  .inp.num { width: 100%; }
+
+  /* 工具按钮 */
+  .tools {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 6px;
+    margin-bottom: 8px;
+  }
+  .tool {
+    height: 34px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink-soft);
+    background: #f7f9fd;
+    border: 1px solid #e3eaf4;
+    border-radius: 10px;
+    cursor: pointer;
+    transition: background 0.14s, border-color 0.14s, color 0.14s, transform 0.1s;
+  }
+  .tool:hover { background: #eef4ff; border-color: #cfdff8; color: var(--blue); }
+  .tool:active { transform: translateY(1px); }
+  .tool kbd {
+    font: inherit;
+    font-size: 9.5px;
+    font-weight: 700;
+    padding: 1px 4px;
+    border-radius: 4px;
+    background: #e9eff8;
+    color: var(--ink-faint);
+  }
+  .tool.on {
+    color: #fff;
+    background: linear-gradient(160deg, #4b86f5, #2a5fd6);
+    border-color: #2a5fd6;
+    box-shadow: 0 6px 14px -8px rgba(47, 111, 237, 0.8);
+  }
+  .tool.on kbd { background: rgba(255, 255, 255, 0.22); color: #eaf1ff; }
+
+  .hint {
+    margin: 0 0 6px;
+    font-size: 11px;
+    line-height: 1.6;
+    color: var(--ink-faint);
+  }
+
+  /* 属性区 */
+  .prop-head {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin-bottom: 9px;
+  }
+  .chip {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    color: var(--blue);
+    background: #e8f0ff;
+    border-radius: 999px;
+    padding: 2px 8px;
+  }
+  .chip.edge { color: #8a5a00; background: #fff2d8; }
+  .prop-title {
+    font-size: 12.5px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .empty-prop {
+    padding: 14px 12px;
+    border-radius: 11px;
+    background: #f7f9fd;
+    border: 1px dashed #dfe6f1;
+    font-size: 11.5px;
+    line-height: 1.6;
+    color: var(--ink-faint);
+    text-align: center;
+  }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .kv {
+    display: flex;
+    gap: 6px;
+    align-items: baseline;
+    font-size: 11px;
+    color: var(--ink-faint);
+    margin: -2px 0 9px;
+  }
+  .kv b { color: var(--ink-soft); font-weight: 600; font-family: ui-monospace, Consolas, monospace; }
+
+  .seg {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
+    padding: 3px;
+    background: #f1f5fb;
+    border: 1px solid #e3eaf4;
+    border-radius: 10px;
+    margin-bottom: 9px;
+  }
+  .seg button {
+    height: 27px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    font-family: inherit;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--ink-soft);
+    cursor: pointer;
+    transition: background 0.14s, color 0.14s, box-shadow 0.14s;
+  }
+  .seg button:hover { color: var(--ink); }
+  .seg button.on {
+    background: #fff;
+    color: var(--blue);
+    box-shadow: 0 1px 4px rgba(28, 44, 74, 0.12);
+  }
+  .seg-label {
+    font-size: 11px;
+    color: var(--ink-soft);
+    margin-bottom: 4px;
+  }
+
+  .note {
+    font-size: 11px;
+    line-height: 1.6;
+    color: var(--ink-faint);
+    margin: 0 0 10px;
+  }
+  .note.bad { color: #b4342b; }
+  .note.good { color: #0e7a4d; }
+
+  /* 统计 */
+  .stats3 {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 6px;
+    margin-bottom: 9px;
+  }
+  .stat {
+    padding: 7px 9px 6px;
+    border-radius: 10px;
+    background: #f4f7fc;
+    border: 1px solid #e8eef7;
+  }
+  .stat .k { display: block; font-size: 10px; color: var(--ink-faint); }
+  .stat .v {
+    display: block;
+    margin-top: 2px;
+    font-size: 17px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.1;
+  }
+  .stat.bad .v { color: var(--orange); }
+  .stat.good .v { color: var(--green); }
+
+  /* 底部按钮 */
+  .panel-foot {
+    flex: none;
+    display: flex;
+    gap: 8px;
+    padding: 12px 18px 14px;
+    border-top: 1px solid var(--line);
+    background: rgba(255, 255, 255, 0.55);
+  }
+  .btn {
+    flex: 1;
+    height: 38px;
+    border-radius: 11px;
+    border: 1px solid #dde5f0;
+    background: var(--card-solid);
+    color: var(--ink);
+    font-size: 12.5px;
+    font-weight: 600;
+    font-family: inherit;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    transition: transform 0.1s, background 0.14s, border-color 0.14s, opacity 0.14s;
+  }
+  .btn:hover:not(:disabled) { background: #f5f8fd; border-color: #cfdaea; }
+  .btn:active:not(:disabled) { transform: translateY(1px); }
+  .btn:disabled { opacity: 0.42; cursor: default; }
+  .btn kbd {
+    font: inherit;
+    font-size: 9.5px;
+    font-weight: 700;
+    padding: 1px 4px;
+    border-radius: 4px;
+    background: #eef2f8;
+    color: var(--ink-faint);
+    border: 1px solid #e2e8f1;
+  }
+  .btn.primary {
+    flex: 1.5;
+    color: #fff;
+    background: linear-gradient(160deg, #4b86f5, #2a5fd6);
+    border-color: #2a5fd6;
+    box-shadow: 0 10px 22px -12px rgba(47, 111, 237, 0.9);
+  }
+  .btn.primary:hover:not(:disabled) { background: linear-gradient(160deg, #5b92f7, #2f66dd); border-color: #2f66dd; }
+  .btn.ghost { background: transparent; }
+  .btn.danger {
+    flex: none;
+    height: 30px;
+    padding: 0 11px;
+    font-size: 11.5px;
+    color: var(--danger);
+    border-color: #f2d2cd;
+    background: #fdf3f2;
+  }
+  .btn.danger:hover:not(:disabled) { background: #fbe8e6; border-color: #eeb8b2; }
+  .btn.mini { flex: none; height: 30px; padding: 0 11px; font-size: 11.5px; }
+
+  /* 提示条 */
+  .toast {
+    position: fixed;
+    left: 50%;
+    bottom: 74px;
+    transform: translate(-50%, 8px);
+    max-width: min(520px, calc(100vw - 40px));
+    padding: 9px 16px;
+    border-radius: 11px;
+    background: rgba(28, 44, 74, 0.9);
+    color: #fff;
+    font-size: 12.5px;
+    line-height: 1.5;
+    text-align: center;
+    box-shadow: 0 12px 30px -12px rgba(20, 32, 54, 0.6);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.22s, transform 0.22s;
+    z-index: 20;
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+  .toast.bad { background: rgba(176, 48, 40, 0.94); }
+  .toast.good { background: rgba(14, 110, 72, 0.94); }
+
+  /* ---------------- 响应式 ---------------- */
+  @media (max-width: 860px) {
+    .panel {
+      top: auto;
+      left: 12px;
+      right: 12px;
+      bottom: 12px;
+      width: auto;
+      height: 52vh;
+      border-radius: 18px;
+    }
+    .topbar { left: 12px; top: 12px; max-width: 60vw; padding: 10px 13px; }
+    .topbar .tb-head { justify-content: flex-end; margin-bottom: 2px; }
+    .topbar h1 { font-size: 15px; }
+    .topbar .kicker { display: none; }
+    .topbar p { font-size: 11px; }
+    .zoombar { bottom: calc(52vh + 20px); }
+    .toast { bottom: calc(52vh + 74px); }
+    /* 抽屉空间有限：把竖排间距收一收，少滚一点 */
+    .sec { padding: 10px 14px 2px; }
+    .field { margin-bottom: 7px; }
+    .inp { height: 30px; }
+    .stats3 { gap: 5px; }
+    .stat { padding: 6px 8px 5px; }
+  }
+</style>
+</head>
+<body>
+
+<canvas id="board"></canvas>
+
+<div class="topbar">
+  <div class="tb-head">
+    <div class="kicker">Level Editor</div>
+    <a class="tb-link" href="index.html">去游戏 →</a>
+  </div>
+  <h1>关卡编辑器</h1>
+  <p id="modeHint">选择模式：点击点或边编辑属性</p>
+</div>
+
+<div class="panel">
+  <div class="panel-head">
+    <span class="t">关卡</span>
+    <span class="s" id="headStat">0 点 · 0 边</span>
+  </div>
+
+  <div class="scroll">
+    <section class="sec">
+      <div class="sec-t">基本信息</div>
+      <label class="field"><span>名称</span>
+        <input class="inp" id="lvName" type="text" maxlength="60" placeholder="例如：示例关卡 · 九点回路">
+      </label>
+      <label class="field"><span>简介</span>
+        <textarea class="inp" id="lvDesc" rows="2" maxlength="240" placeholder="一句话说明这关的看点"></textarea>
+      </label>
+      <label class="field"><span>关卡 id <em style="font-style:normal;color:#a8b3c3">（存档与导入用，不要重复）</em></span>
+        <input class="inp mono" id="lvId" type="text" maxlength="48" placeholder="my-level">
+      </label>
+    </section>
+
+    <section class="sec">
+      <div class="sec-t">工具</div>
+      <div class="tools">
+        <button class="tool on" type="button" data-mode="select">选择 <kbd>V</kbd></button>
+        <button class="tool" type="button" data-mode="vertex">添加点 <kbd>A</kbd></button>
+        <button class="tool" type="button" data-mode="edge">添加边 <kbd>E</kbd></button>
+      </div>
+      <p class="hint" id="toolHint"></p>
+    </section>
+
+    <section class="sec">
+      <div class="sec-t">属性</div>
+      <div id="propBox"></div>
+    </section>
+
+    <section class="sec" style="padding-bottom:12px">
+      <div class="sec-t">检查</div>
+      <div class="stats3">
+        <div class="stat"><span class="k">点</span><span class="v" id="stV">0</span></div>
+        <div class="stat"><span class="k">边</span><span class="v" id="stE">0</span></div>
+        <div class="stat bad"><span class="k">开局错边</span><span class="v" id="stW">0</span></div>
+      </div>
+      <p class="note" id="solvNote">还没有边。</p>
+    </section>
+  </div>
+
+  <div class="panel-foot">
+    <button class="btn ghost" id="btnUndo" type="button">撤销 <kbd>Ctrl+Z</kbd></button>
+    <button class="btn primary" id="btnExport" type="button">导出 JSON</button>
+  </div>
+</div>
+
+<div class="zoombar">
+  <button id="zoomOut" type="button" title="缩小">−</button>
+  <span class="zoom-val" id="zoomVal">100%</span>
+  <button id="zoomIn" type="button" title="放大">+</button>
+  <span class="sep"></span>
+  <button class="fit" id="zoomFit" type="button" title="缩放到全部点">适配</button>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  var $ = function (id) { return document.getElementById(id); };
+  var clamp = function (v, a, b) { return v < a ? a : v > b ? b : v; };
+  var dist2 = function (ax, ay, bx, by) { var dx = ax - bx, dy = ay - by; return dx * dx + dy * dy; };
+
+  /* =========================================================
+     1. 状态
+     点：{ id, label, x, y }（id 稳定不变，边的两端都存 id）
+     边：{ a, b, initial, target }  initial/target: 0 = a→b，1 = b→a
+     ========================================================= */
+  var S = {
+    meta: { id: 'my-level', name: '我的关卡', description: '' },
+    verts: [],
+    edges: [],
+    sel: null,          // { kind: 'v' | 'e', i: index }
+    mode: 'select',     // select | vertex | edge
+    pendingV: -1        // 加边时已选中的第一个点
+  };
+
+  var cam = { s: 1, x: 0, y: 0 };
+  var VBYID = Object.create(null);
+  var NODE_R = 20, ARROW = 11;
+  var EDGE_OK = '#aab6c6', EDGE_BAD = '#f0801f', BLUE = '#2f6fed';
+  var VW = 0, VH = 0, DPR = 1;
+
+  var canvas = $('board');
+  var ctx = canvas.getContext('2d');
+
+  /* =========================================================
+     2. 小工具
+     ========================================================= */
+  function toast(msg, kind, ms) {
+    var el = $('toast');
+    el.textContent = msg;
+    el.className = 'toast show' + (kind ? ' ' + kind : '');
+    clearTimeout(toast._t);
+    toast._t = setTimeout(function () {
+      el.className = 'toast' + (kind ? ' ' + kind : '');
+    }, ms || 2400);
+  }
+
+  function indexVerts() {
+    VBYID = Object.create(null);
+    for (var i = 0; i < S.verts.length; i++) VBYID[S.verts[i].id] = S.verts[i];
+  }
+  function vIndex(id) {
+    for (var i = 0; i < S.verts.length; i++) if (S.verts[i].id === id) return i;
+    return -1;
+  }
+  function vOf(id) { return VBYID[id]; }
+
+  // A, B, ... Z, AA, AB ...
+  function alphaLabel(n) {
+    var s = '';
+    do {
+      s = String.fromCharCode(65 + (n % 26)) + s;
+      n = Math.floor(n / 26) - 1;
+    } while (n >= 0);
+    return s;
+  }
+  function nextLabel() {
+    var used = Object.create(null);
+    for (var i = 0; i < S.verts.length; i++) used[S.verts[i].id] = 1;
+    for (var n = 0; n < 2000; n++) {
+      var s = alphaLabel(n);
+      if (!used[s]) return s;
+    }
+    return 'V' + (S.verts.length + 1);
+  }
+
+  /* =========================================================
+     3. 撤销（快照栈）
+     ========================================================= */
+  var undoStack = [];
+
+  function snapshot() {
+    return JSON.stringify({ verts: S.verts, edges: S.edges });
+  }
+  function pushUndo() {
+    undoStack.push(snapshot());
+    if (undoStack.length > 60) undoStack.shift();
+    $('btnUndo').disabled = false;
+  }
+  function doUndo() {
+    if (!undoStack.length) { toast('没有可撤销的操作'); return; }
+    var st = JSON.parse(undoStack.pop());
+    S.verts = st.verts;
+    S.edges = st.edges;
+    S.sel = null;
+    S.pendingV = -1;
+    $('btnUndo').disabled = undoStack.length === 0;
+    afterChange();
+    toast('已撤销');
+  }
+
+  /* =========================================================
+     4. 变更后的统一处理
+     ========================================================= */
+  function afterChange() {
+    indexVerts();
+    // 选中项可能已失效
+    if (S.sel && S.sel.kind === 'v' && S.sel.i >= S.verts.length) S.sel = null;
+    if (S.sel && S.sel.kind === 'e' && S.sel.i >= S.edges.length) S.sel = null;
+    renderProp();
+    updateStats();
+  }
+
+  /* =========================================================
+     5. 增删改
+     ========================================================= */
+  function addVertexAt(x, y) {
+    pushUndo();
+    var id = nextLabel();
+    S.verts.push({ id: id, label: id, x: Math.round(x), y: Math.round(y) });
+    indexVerts();
+    S.sel = { kind: 'v', i: S.verts.length - 1 };
+    afterChange();
+    return S.verts[S.verts.length - 1];
+  }
+
+  function deleteSelected() {
+    if (!S.sel) return;
+    pushUndo();
+    if (S.sel.kind === 'v') {
+      var vid = S.verts[S.sel.i].id;
+      S.verts.splice(S.sel.i, 1);
+      // 连带删掉所有连边
+      S.edges = S.edges.filter(function (e) { return e.a !== vid && e.b !== vid; });
+      S.pendingV = -1;
+    } else {
+      S.edges.splice(S.sel.i, 1);
+    }
+    S.sel = null;
+    afterChange();
+    toast('已删除');
+  }
+
+  function edgeBetween(a, b) {
+    for (var i = 0; i < S.edges.length; i++) {
+      var e = S.edges[i];
+      if ((e.a === a && e.b === b) || (e.a === b && e.b === a)) return i;
+    }
+    return -1;
+  }
+
+  function createEdge(ai, bi) {
+    var A = S.verts[ai], B = S.verts[bi];
+    if (!A || !B) return;
+    if (A.id === B.id) { toast('不能连接自己'); return; }
+    var dup = edgeBetween(A.id, B.id);
+    if (dup >= 0) {
+      S.sel = { kind: 'e', i: dup };
+      afterChange();
+      toast('这两个点之间已经有边了');
+      return;
+    }
+    pushUndo();
+    S.edges.push({ a: A.id, b: B.id, initial: 0, target: 0 });
+    S.sel = { kind: 'e', i: S.edges.length - 1 };
+    afterChange();
+  }
+
+  /* =========================================================
+     6. 可解性检查（与游戏同一套规则：入度 0 才能点，点完翻转其所有连边）
+     状态 bit i = 1 表示边 i 的方向是 b->a
+     注意状态图是有向图，必须从目标态反向 BFS。
+     ========================================================= */
+  function analyze() {
+    var m = S.edges.length, n = S.verts.length;
+    if (!m) return { kind: 'empty' };
+    if (n > 80) return { kind: 'skip', why: '点太多' };
+    if (m > 16) return { kind: 'skip', why: '边数超过 16' };
+
+    var inc = [];
+    for (var i = 0; i < n; i++) inc.push([]);
+    var ea = [], eb = [];
+    for (i = 0; i < m; i++) {
+      var ai = vIndex(S.edges[i].a), bi = vIndex(S.edges[i].b);
+      ea.push(ai); eb.push(bi);
+      inc[ai].push(i); inc[bi].push(i);
+    }
+
+    function indeg(mask) {
+      var d = new Array(n);
+      for (var k = 0; k < n; k++) d[k] = 0;
+      for (var k2 = 0; k2 < m; k2++) {
+        if ((mask >> k2) & 1) d[ea[k2]]++; else d[eb[k2]]++;
+      }
+      return d;
+    }
+
+    var target = 0, init = 0;
+    for (i = 0; i < m; i++) {
+      if (S.edges[i].target === 1) target |= 1 << i;
+      if (S.edges[i].initial === 1) init |= 1 << i;
+    }
+
+    var dist = new Map();
+    dist.set(target, 0);
+    var queue = [target];
+    for (var head = 0; head < queue.length; head++) {
+      var x = queue[head];
+      for (var v = 0; v < n; v++) {
+        if (!inc[v].length) continue;
+        var y = x;
+        for (var k = 0; k < inc[v].length; k++) y ^= 1 << inc[v][k];
+        if (dist.has(y)) continue;
+        var d = indeg(y);
+        if (d[v] !== 0) continue;          // 在 y 局面点 v 必须合法
+        dist.set(y, dist.get(x) + 1);
+        queue.push(y);
+      }
+    }
+
+    if (!dist.has(init)) return { kind: 'dead', states: dist.size };
+    return { kind: 'ok', steps: dist.get(init), states: dist.size, total: 1 << m };
+  }
+
+  function updateStats() {
+    var n = S.verts.length, m = S.edges.length;
+    $('headStat').textContent = n + ' 点 · ' + m + ' 边';
+    $('stV').textContent = n;
+    $('stE').textContent = m;
+
+    var wrong = 0;
+    for (var i = 0; i < m; i++) if (S.edges[i].initial !== S.edges[i].target) wrong++;
+    $('stW').textContent = wrong;
+    $('stW').parentNode.className = 'stat' + (wrong ? ' bad' : ' good');
+
+    var note = $('solvNote');
+    var a = analyze();
+    note.className = 'note';
+    if (a.kind === 'empty') {
+      note.textContent = '还没有边。';
+    } else if (a.kind === 'skip') {
+      note.textContent = a.why + '，跳过开局可解性分析（游戏里也会跳过）。';
+    } else if (a.kind === 'dead') {
+      note.className = 'note bad';
+      note.textContent = '开局不可解：这个局面永远走不到目标，玩家会卡住。调一下某些边的初始/目标方向。';
+    } else if (a.steps === 0) {
+      note.className = 'note good';
+      note.textContent = '开局已完成（所有边方向都正确，0 步通关）。把部分边的「初始方向」翻过来才是一道题。';
+    } else {
+      note.className = 'note good';
+      note.textContent = '开局可解 · 最短 ' + a.steps + ' 步（' + a.states + ' / ' + a.total + ' 个局面能通关）';
+    }
+  }
+
+  /* =========================================================
+     7. 右侧属性面板
+     ========================================================= */
+  function el(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text !== undefined && text !== null) n.textContent = text;
+    return n;
+  }
+
+  function fieldRow(label, ctrl) {
+    var f = el('label', 'field');
+    f.appendChild(el('span', null, label));
+    f.appendChild(ctrl);
+    return f;
+  }
+
+  function segControl(label, value, onChange) {
+    var wrap = el('div');
+    wrap.appendChild(el('div', 'seg-label', label));
+    var seg = el('div', 'seg');
+    [['a→b', 0], ['b→a', 1]].forEach(function (pair) {
+      var b = el('button', value === pair[1] ? 'on' : '', pair[0]);
+      b.type = 'button';
+      b.setAttribute('data-val', String(pair[1]));
+      b.addEventListener('click', function () {
+        if (value === pair[1]) return;
+        pushUndo();
+        onChange(pair[1]);
+      });
+      seg.appendChild(b);
+    });
+    wrap.appendChild(seg);
+    return wrap;
+  }
+
+  function renderProp() {
+    var box = $('propBox');
+    while (box.firstChild) box.removeChild(box.firstChild);
+
+    if (!S.sel) {
+      box.appendChild(el('div', 'empty-prop',
+        S.mode === 'vertex' ? '在画布空白处点击即可放置新点。'
+          : S.mode === 'edge' ? '依次点击两个点，就能连出一条边。'
+            : '未选中。点击一个点或一条边查看并修改属性。'));
+      return;
+    }
+
+    if (S.sel.kind === 'v') {
+      var v = S.verts[S.sel.i];
+      if (!v) { S.sel = null; renderProp(); return; }
+
+      var head = el('div', 'prop-head');
+      head.appendChild(el('span', 'chip', '点'));
+      head.appendChild(el('span', 'prop-title', v.label || v.id));
+      box.appendChild(head);
+
+      // 文字
+      var lab = el('input', 'inp');
+      lab.type = 'text';
+      lab.maxLength = 6;
+      lab.value = v.label;
+      lab.placeholder = v.id;
+      lab.addEventListener('focus', function () { pushUndo(); });
+      lab.addEventListener('input', function () {
+        v.label = lab.value;
+        head.lastChild.textContent = v.label || v.id;
+        updateStats();
+      });
+      box.appendChild(fieldRow('文字（显示在点里，最多 6 个字）', lab));
+
+      // 坐标
+      var xy = el('div', 'row2');
+      ['x', 'y'].forEach(function (k) {
+        var inp = el('input', 'inp num');
+        inp.type = 'number';
+        inp.step = '1';
+        inp.value = Math.round(v[k]);
+        inp.addEventListener('focus', function () { pushUndo(); });
+        inp.addEventListener('change', function () {
+          var nv = Number(inp.value);
+          if (!isFinite(nv)) { inp.value = Math.round(v[k]); return; }
+          v[k] = Math.round(nv);
+          inp.value = v[k];
+        });
+        xy.appendChild(fieldRow('坐标 ' + k, inp));
+      });
+      box.appendChild(xy);
+
+      var idRow = el('div', 'kv');
+      idRow.appendChild(el('span', null, 'id'));
+      idRow.appendChild(el('b', null, v.id));
+      box.appendChild(idRow);
+
+      var del = el('button', 'btn danger', '删除这个点（连带它的边）');
+      del.type = 'button';
+      del.addEventListener('click', function () {
+        S.sel = { kind: 'v', i: vIndex(v.id) };
+        deleteSelected();
+      });
+      box.appendChild(del);
+      return;
+    }
+
+    // 边
+    var e = S.edges[S.sel.i];
+    if (!e) { S.sel = null; renderProp(); return; }
+    var A = vOf(e.a), B = vOf(e.b);
+
+    var eh = el('div', 'prop-head');
+    eh.appendChild(el('span', 'chip edge', '边'));
+    eh.appendChild(el('span', 'prop-title', (A.label || A.id) + ' → ' + (B.label || B.id)));
+    box.appendChild(eh);
+
+    var kv = el('div', 'kv');
+    kv.appendChild(el('span', null, '端点'));
+    kv.appendChild(el('b', null, e.a));
+    kv.appendChild(el('span', null, '→'));
+    kv.appendChild(el('b', null, e.b));
+    box.appendChild(kv);
+
+    box.appendChild(segControl('初始方向（开局时的朝向）', e.initial, function (val) {
+      e.initial = val;
+      afterChange();
+    }));
+    box.appendChild(segControl('目标方向（玩家要把它转成这个朝向）', e.target, function (val) {
+      e.target = val;
+      afterChange();
+    }));
+
+    var ok = e.initial === e.target;
+    box.appendChild(el('p', 'note ' + (ok ? 'good' : 'bad'),
+      ok ? '开局方向已经正确（画布上是灰色）。' : '开局方向是错的（画布上是橙色），玩家需要翻转它。'));
+
+    var ed = el('button', 'btn danger', '删除这条边');
+    ed.type = 'button';
+    ed.addEventListener('click', function () {
+      S.sel = { kind: 'e', i: S.edges.indexOf(e) };
+      deleteSelected();
+    });
+    box.appendChild(ed);
+  }
+
+  /* =========================================================
+     8. 模式
+     ========================================================= */
+  var MODE_HINT = {
+    select: '选择模式：点击点或边编辑属性，拖动点可移动，拖动空白平移画布',
+    vertex: '添加点：在画布空白处点击放置新点（可连续添加），Esc 退出',
+    edge: '添加边：依次点击两个点创建边，Esc 取消'
+  };
+
+  function setMode(mode) {
+    S.mode = mode;
+    S.pendingV = -1;
+    var btns = document.querySelectorAll('.tool');
+    for (var i = 0; i < btns.length; i++) {
+      btns[i].classList.toggle('on', btns[i].dataset.mode === mode);
+    }
+    $('modeHint').textContent = MODE_HINT[mode];
+    canvas.className = mode === 'vertex' ? 'pick' : mode === 'edge' ? 'pick' : 'grab';
+    renderProp();
+  }
+
+  /* =========================================================
+     9. 画布：坐标 / 命中测试 / 渲染
+     ========================================================= */
+  function worldOf(sx, sy) {
+    return { x: (sx - cam.x) / cam.s, y: (sy - cam.y) / cam.s };
+  }
+  function screenOf(v) {
+    return { x: v.x * cam.s + cam.x, y: v.y * cam.s + cam.y };
+  }
+
+  function hitVertex(sx, sy) {
+    var tol = Math.max(NODE_R * cam.s + 4, 16);
+    var best = -1, bd = Infinity;
+    for (var i = 0; i < S.verts.length; i++) {
+      var p = screenOf(S.verts[i]);
+      var d = dist2(sx, sy, p.x, p.y);
+      if (d <= tol * tol && d < bd) { bd = d; best = i; }
+    }
+    return best;
+  }
+
+  function segDist2(px, py, x1, y1, x2, y2) {
+    var dx = x2 - x1, dy = y2 - y1;
+    var len2 = dx * dx + dy * dy;
+    if (!len2) return dist2(px, py, x1, y1);
+    var t = clamp(((px - x1) * dx + (py - y1) * dy) / len2, 0, 1);
+    return dist2(px, py, x1 + dx * t, y1 + dy * t);
+  }
+
+  function hitEdge(sx, sy) {
+    var tol = 9, best = -1, bd = Infinity;
+    for (var i = 0; i < S.edges.length; i++) {
+      var e = S.edges[i], A = vOf(e.a), B = vOf(e.b);
+      if (!A || !B) continue;
+      var pa = screenOf(A), pb = screenOf(B);
+      var d = segDist2(sx, sy, pa.x, pa.y, pb.x, pb.y);
+      if (d <= tol * tol && d < bd) { bd = d; best = i; }
+    }
+    return best;
+  }
+
+  function edgeGeom(e) {
+    var A = vOf(e.a), B = vOf(e.b);
+    var dx = B.x - A.x, dy = B.y - A.y;
+    var len = Math.hypot(dx, dy) || 1;
+    var ux = dx / len, uy = dy / len;
+    return {
+      p0: { x: A.x + ux * (NODE_R + 1), y: A.y + uy * (NODE_R + 1) },
+      p1: { x: B.x - ux * (NODE_R + 3), y: B.y - uy * (NODE_R + 3) },
+      ux: ux, uy: uy
+    };
+  }
+
+  function drawArrow(x, y, ux, uy, color, alpha) {
+    var w = ARROW * 0.55;
+    var px = -uy, py = ux;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x - ux * ARROW + px * w, y - uy * ARROW + py * w);
+    ctx.lineTo(x - ux * ARROW - px * w, y - uy * ARROW - py * w);
+    ctx.closePath();
+    ctx.fillStyle = color;
+    ctx.globalAlpha = alpha;
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+
+  function drawGrid() {
+    var step = 46 * cam.s;
+    if (step < 15) return;
+    var startX = ((cam.x % step) + step) % step;
+    var startY = ((cam.y % step) + step) % step;
+    ctx.fillStyle = '#d7e0ec';
+    for (var x = startX; x < VW; x += step) {
+      for (var y = startY; y < VH; y += step) {
+        ctx.beginPath();
+        ctx.arc(x, y, 1.15, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+
+  function drawEdge(e, i) {
+    var A = vOf(e.a), B = vOf(e.b);
+    if (!A || !B) return;
+    var g = edgeGeom(e);
+    var ok = e.initial === e.target;
+    var col = ok ? EDGE_OK : EDGE_BAD;
+    var wid = (ok ? 2.1 : 2.9) / cam.s;
+    var alpha = ok ? 0.85 : 1;
+
+    var selected = S.sel && S.sel.kind === 'e' && S.sel.i === i;
+    var hovered = hoverE === i && !selected;
+
+    // 选中 / 悬停的高亮底
+    if (selected || hovered) {
+      ctx.beginPath();
+      ctx.moveTo(g.p0.x, g.p0.y);
+      ctx.lineTo(g.p1.x, g.p1.y);
+      ctx.strokeStyle = selected ? 'rgba(47,111,237,0.3)' : 'rgba(47,111,237,0.12)';
+      ctx.lineWidth = (selected ? 13 : 9) / cam.s;
+      ctx.lineCap = 'round';
+      ctx.stroke();
+    }
+
+    var tail = (e.initial === 0) ? g.p0 : g.p1;
+    var head = (e.initial === 0) ? g.p1 : g.p0;
+    var hux = (e.initial === 0) ? g.ux : -g.ux;
+    var huy = (e.initial === 0) ? g.uy : -g.uy;
+
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(tail.x, tail.y);
+    ctx.lineTo(head.x, head.y);
+    ctx.strokeStyle = col;
+    ctx.lineWidth = wid;
+    ctx.globalAlpha = alpha;
+    ctx.stroke();
+    drawArrow(head.x, head.y, hux, huy, col, alpha);
+    ctx.globalAlpha = 1;
+  }
+
+  function drawVertex(v, i) {
+    var p = { x: v.x, y: v.y };
+    var selected = S.sel && S.sel.kind === 'v' && S.sel.i === i;
+    var pending = S.pendingV === i;
+    var hovered = hoverV === i;
+    var r = NODE_R * (hovered && S.mode === 'select' ? 1.06 : 1);
+
+    // 选中 / 待连线的外环
+    if (selected || pending) {
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, r + (pending ? 9 : 7), 0, Math.PI * 2);
+      ctx.strokeStyle = pending ? 'rgba(240,128,31,0.85)' : 'rgba(47,111,237,0.55)';
+      ctx.lineWidth = (pending ? 2.4 : 2) / cam.s;
+      ctx.setLineDash(pending ? [5 / cam.s, 4 / cam.s] : []);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    ctx.save();
+    ctx.shadowColor = selected ? 'rgba(47,111,237,0.45)' : 'rgba(28,52,100,0.24)';
+    ctx.shadowBlur = (selected ? 22 : 14);
+    ctx.shadowOffsetY = 3;
+    var g = ctx.createLinearGradient(p.x - r, p.y - r, p.x + r, p.y + r);
+    g.addColorStop(0, '#4a86f5');
+    g.addColorStop(1, '#2358cc');
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+    ctx.fillStyle = g;
+    ctx.fill();
+    ctx.restore();
+
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+    ctx.strokeStyle = selected ? '#ffffff' : 'rgba(255,255,255,0.6)';
+    ctx.lineWidth = 2 / cam.s;
+    ctx.stroke();
+
+    var text = v.label || v.id;
+    if (text) {
+      ctx.fillStyle = '#fff';
+      var fs = text.length > 3 ? 11.5 : 13.5;
+      ctx.font = '700 ' + fs + 'px "Segoe UI", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, p.x, p.y + 0.5);
+    }
+  }
+
+  function drawEmptyHint() {
+    if (S.verts.length) return;
+    var c = viewCenter();
+    var cx = c.x, cy = c.y - 20;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#aab6c6';
+    ctx.font = '600 15px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText('还没有点', cx, cy - 12);
+    ctx.font = '12.5px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText(VW <= 860 ? '点下方面板里的「添加点」，然后在画布上点击放置'
+      : '点右侧面板里的「添加点」，然后在画布上点击放置', cx, cy + 12);
+  }
+
+  var hoverV = -1, hoverE = -1;
+  var mouse = { x: -1, y: -1 };
+
+  function draw() {
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    ctx.fillStyle = '#f6f9fd';
+    ctx.fillRect(0, 0, VW, VH);
+    drawGrid();
+
+    ctx.save();
+    ctx.translate(cam.x, cam.y);
+    ctx.scale(cam.s, cam.s);
+
+    // 加边预览
+    if (S.mode === 'edge' && S.pendingV >= 0 && mouse.x >= 0) {
+      var pv = S.verts[S.pendingV];
+      var w = worldOf(mouse.x, mouse.y);
+      if (pv) {
+        ctx.beginPath();
+        ctx.moveTo(pv.x, pv.y);
+        ctx.lineTo(w.x, w.y);
+        ctx.strokeStyle = 'rgba(240,128,31,0.55)';
+        ctx.lineWidth = 2 / cam.s;
+        ctx.setLineDash([6 / cam.s, 5 / cam.s]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+    }
+
+    for (var i = 0; i < S.edges.length; i++) drawEdge(S.edges[i], i);
+    for (var j = 0; j < S.verts.length; j++) drawVertex(S.verts[j], j);
+
+    // 加点模式的落点预览
+    if (S.mode === 'vertex' && mouse.x >= 0) {
+      var w2 = worldOf(mouse.x, mouse.y);
+      ctx.beginPath();
+      ctx.arc(w2.x, w2.y, NODE_R, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(47,111,237,0.16)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(47,111,237,0.45)';
+      ctx.lineWidth = 1.5 / cam.s;
+      ctx.setLineDash([4 / cam.s, 4 / cam.s]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    ctx.restore();
+    drawEmptyHint();
+  }
+
+  function frame() {
+    draw();
+    requestAnimationFrame(frame);
+  }
+
+  /* =========================================================
+     10. 相机
+     ========================================================= */
+  function panelWidth() {
+    var p = document.querySelector('.panel').getBoundingClientRect();
+    if (p.width > VW * 0.68) return 0;      // 移动端：面板在底部
+    return p.width + 44;
+  }
+
+  function zoomAt(sx, sy, f) {
+    var ns = clamp(cam.s * f, 0.3, 2.8);
+    var k = ns / cam.s;
+    cam.x = sx - (sx - cam.x) * k;
+    cam.y = sy - (sy - cam.y) * k;
+    cam.s = ns;
+    updateZoomLabel();
+  }
+
+  function viewCenter() {
+    var pw = panelWidth();
+    var h = VW <= 860 ? Math.max(200, VH * 0.48) : VH;
+    return { x: Math.max(120, VW - pw) / 2, y: h / 2 };
+  }
+
+  function updateZoomLabel() {
+    $('zoomVal').textContent = Math.round(cam.s * 100) + '%';
+  }
+
+  function fitView() {
+    if (!S.verts.length) {
+      cam.s = 1;
+      cam.x = viewCenter().x - 300;
+      cam.y = viewCenter().y - 200;
+      updateZoomLabel();
+      return;
+    }
+    var minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    S.verts.forEach(function (v) {
+      if (v.x < minX) minX = v.x;
+      if (v.x > maxX) maxX = v.x;
+      if (v.y < minY) minY = v.y;
+      if (v.y > maxY) maxY = v.y;
+    });
+    var pw = panelWidth();
+    var availW = Math.max(260, VW - pw - 24);
+    var availH = Math.max(200, (VW <= 860 ? VH * 0.48 : VH) - 80);
+    var pad = NODE_R + 40;
+    var bw = (maxX - minX) + pad * 2;
+    var bh = (maxY - minY) + pad * 2;
+    var s = clamp(Math.min(availW / bw, availH / bh), 0.3, 1.6);
+    cam.s = s;
+    cam.x = availW / 2 + 12 - (minX + maxX) / 2 * s;
+    cam.y = availH / 2 + 20 - (minY + maxY) / 2 * s;
+    updateZoomLabel();
+  }
+
+  function resize() {
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    VW = window.innerWidth;
+    VH = window.innerHeight;
+    canvas.width = Math.round(VW * DPR);
+    canvas.height = Math.round(VH * DPR);
+    canvas.style.width = VW + 'px';
+    canvas.style.height = VH + 'px';
+  }
+
+  /* =========================================================
+     11. 指针交互
+     ========================================================= */
+  var pointers = new Map();
+  var drag = null;      // { vi, sx, sy, lx, ly, moved, mode }
+  var pinch = null;
+
+  canvas.addEventListener('pointerdown', function (e) {
+    canvas.setPointerCapture(e.pointerId);
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (pointers.size === 2) {
+      drag = null;
+      var pts = Array.from(pointers.values());
+      pinch = {
+        d: Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y),
+        cx: (pts[0].x + pts[1].x) / 2,
+        cy: (pts[0].y + pts[1].y) / 2
+      };
+      return;
+    }
+
+    var vi = hitVertex(e.clientX, e.clientY);
+    var canDragV = (S.mode === 'select' && vi >= 0);
+    drag = {
+      vi: canDragV ? vi : -1,
+      sx: e.clientX, sy: e.clientY,
+      lx: e.clientX, ly: e.clientY,
+      moved: false,
+      mode: canDragV ? 'vertex' : 'pan'
+    };
+  });
+
+  canvas.addEventListener('pointermove', function (e) {
+    mouse.x = e.clientX;
+    mouse.y = e.clientY;
+
+    if (!pointers.has(e.pointerId)) {
+      updateHover(e.clientX, e.clientY);
+      return;
+    }
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (pinch && pointers.size >= 2) {
+      var pts = Array.from(pointers.values());
+      var d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      var cx = (pts[0].x + pts[1].x) / 2, cy = (pts[0].y + pts[1].y) / 2;
+      if (pinch.d > 8) zoomAt(cx, cy, d / pinch.d);
+      cam.x += cx - pinch.cx;
+      cam.y += cy - pinch.cy;
+      pinch.d = d; pinch.cx = cx; pinch.cy = cy;
+      return;
+    }
+    if (!drag) { updateHover(e.clientX, e.clientY); return; }
+
+    var dx = e.clientX - drag.lx, dy = e.clientY - drag.ly;
+    drag.lx = e.clientX; drag.ly = e.clientY;
+
+    if (!drag.moved && dist2(e.clientX, e.clientY, drag.sx, drag.sy) > 36) {
+      drag.moved = true;
+      if (drag.mode === 'pan') canvas.classList.add('panning');
+      else if (drag.mode === 'vertex') pushUndo();   // 真正开始拖了才记一次快照
+    }
+    if (!drag.moved) return;
+
+    if (drag.mode === 'vertex' && drag.vi >= 0) {
+      var v = S.verts[drag.vi];
+      if (v) {
+        v.x += dx / cam.s;
+        v.y += dy / cam.s;
+      }
+    } else {
+      cam.x += dx;
+      cam.y += dy;
+    }
+    updateHover(e.clientX, e.clientY);
+  });
+
+  function endPointer(e) {
+    if (!pointers.has(e.pointerId)) return;
+    pointers.delete(e.pointerId);
+
+    if (pinch) {
+      if (pointers.size < 2) pinch = null;
+    }
+
+    var wasDrag = drag;
+    drag = null;
+    canvas.classList.remove('panning');
+    if (!wasDrag || wasDrag.moved) {
+      if (wasDrag && wasDrag.mode === 'vertex' && wasDrag.vi >= 0) {
+        var v = S.verts[wasDrag.vi];
+        if (v) { v.x = Math.round(v.x); v.y = Math.round(v.y); }
+        afterChange();
+      }
+      updateHover(e.clientX, e.clientY);
+      return;
+    }
+    handleClick(e.clientX, e.clientY);
+  }
+
+  canvas.addEventListener('pointerup', endPointer);
+  canvas.addEventListener('pointercancel', function (e) {
+    pointers.delete(e.pointerId);
+    pinch = null;
+    drag = null;
+    canvas.classList.remove('panning');
+  });
+
+  // 鼠标滚轮缩放（以光标为锚点）
+  canvas.addEventListener('wheel', function (e) {
+    e.preventDefault();
+    var factor = Math.exp(-e.deltaY * (e.ctrlKey ? 0.012 : 0.0016));
+    zoomAt(e.clientX, e.clientY, clamp(factor, 0.7, 1.42));
+    updateHover(e.clientX, e.clientY);
+  }, { passive: false });
+
+  function updateHover(sx, sy) {
+    var vi = hitVertex(sx, sy);
+    hoverV = vi;
+    hoverE = vi >= 0 ? -1 : hitEdge(sx, sy);
+    var base = S.mode === 'vertex' || S.mode === 'edge' ? 'pick' : 'grab';
+    canvas.className = (vi >= 0 || hoverE >= 0)
+      ? 'on-node'
+      : base + (pointers.size ? ' panning' : '');
+  }
+
+  /* =========================================================
+     12. 点击处理（按模式分派）
+     ========================================================= */
+  function handleClick(sx, sy) {
+    var vi = hitVertex(sx, sy);
+    var w = worldOf(sx, sy);
+
+    if (S.mode === 'vertex') {
+      if (vi >= 0) { toast('这里已经有点了'); return; }
+      var v = addVertexAt(w.x, w.y);
+      toast('已添加点 ' + v.id, 'good', 1200);
+      return;
+    }
+
+    if (S.mode === 'edge') {
+      if (vi < 0) {
+        if (S.pendingV >= 0) { S.pendingV = -1; renderProp(); }
+        return;
+      }
+      if (S.pendingV < 0) {
+        S.pendingV = vi;
+        S.sel = null;
+        renderProp();
+        return;
+      }
+      if (S.pendingV === vi) { S.pendingV = -1; renderProp(); return; }
+      var from = S.pendingV;
+      S.pendingV = -1;
+      createEdge(from, vi);
+      return;
+    }
+
+    // select
+    if (vi >= 0) {
+      S.sel = { kind: 'v', i: vi };
+      renderProp();
+      return;
+    }
+    var ei = hitEdge(sx, sy);
+    if (ei >= 0) {
+      S.sel = { kind: 'e', i: ei };
+      renderProp();
+      return;
+    }
+    S.sel = null;
+    renderProp();
+  }
+
+  /* =========================================================
+     13. 键盘
+     ========================================================= */
+  function typing() {
+    var a = document.activeElement;
+    return !!a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA');
+  }
+
+  window.addEventListener('keydown', function (e) {
+    if (e.ctrlKey || e.metaKey) {
+      // 只接管撤销，其余（Ctrl+R 刷新等）交给浏览器
+      if ((e.key === 'z' || e.key === 'Z') && !e.shiftKey) {
+        if (typing()) return;
+        e.preventDefault();
+        doUndo();
+      }
+      return;
+    }
+    if (typing()) return;
+
+    var k = e.key;
+    if (k === 'Escape') {
+      if (S.pendingV >= 0) { S.pendingV = -1; renderProp(); return; }
+      if (S.mode !== 'select') { setMode('select'); return; }
+      if (S.sel) { S.sel = null; renderProp(); return; }
+      return;
+    }
+    if (k === 'Delete' || k === 'Backspace') {
+      if (S.sel) {
+        e.preventDefault();
+        deleteSelected();
+      }
+      return;
+    }
+    if (k === 'v' || k === 'V') { setMode('select'); return; }
+    if (k === 'a' || k === 'A') { setMode('vertex'); return; }
+    if (k === 'e' || k === 'E') { setMode('edge'); return; }
+  });
+
+  /* =========================================================
+     14. 表单 / 按钮
+     ========================================================= */
+  var nameInp = $('lvName'), descInp = $('lvDesc'), idInp = $('lvId');
+  nameInp.value = S.meta.name;
+  descInp.value = S.meta.description;
+  idInp.value = S.meta.id;
+
+  nameInp.addEventListener('input', function () { S.meta.name = nameInp.value; });
+  descInp.addEventListener('input', function () { S.meta.description = descInp.value; });
+  idInp.addEventListener('input', function () { S.meta.id = idInp.value; });
+  idInp.addEventListener('blur', function () {
+    var clean = idInp.value.trim().replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '');
+    S.meta.id = clean || 'my-level';
+    idInp.value = S.meta.id;
+  });
+
+  var toolBtns = document.querySelectorAll('.tool');
+  for (var t = 0; t < toolBtns.length; t++) {
+    toolBtns[t].addEventListener('click', function () {
+      var m = this.dataset.mode;
+      // 再点一次当前工具 = 回到选择模式
+      setMode(S.mode === m ? 'select' : m);
+    });
+  }
+
+  $('btnUndo').addEventListener('click', doUndo);
+  $('zoomIn').addEventListener('click', function () {
+    var c = viewCenter(); zoomAt(c.x, c.y, 1.2);
+  });
+  $('zoomOut').addEventListener('click', function () {
+    var c = viewCenter(); zoomAt(c.x, c.y, 1 / 1.2);
+  });
+  $('zoomFit').addEventListener('click', fitView);
+
+  /* =========================================================
+     15. 导出
+     ========================================================= */
+  function buildLevel() {
+    var id = (S.meta.id || '').trim() || 'my-level';
+    var name = (S.meta.name || '').trim() || id;
+    return {
+      id: id,
+      name: name,
+      version: 1,
+      description: (S.meta.description || '').trim(),
+      vertices: S.verts.map(function (v) {
+        return { id: v.id, label: (v.label || '').trim() || v.id, x: Math.round(v.x), y: Math.round(v.y) };
+      }),
+      edges: S.edges.map(function (e) {
+        return { a: e.a, b: e.b, initial: e.initial, target: e.target };
+      })
+    };
+  }
+
+  function buildJson() {
+    return { version: 1, levels: [buildLevel()] };
+  }
+
+  function fileName() {
+    var base = (S.meta.id || '').trim() || (S.meta.name || '').trim() || 'level';
+    base = base.replace(/[\\/:*?"<>|\s]+/g, '-').replace(/^-+|-+$/g, '');
+    return (base || 'level') + '.level.json';
+  }
+
+  function doExport() {
+    if (!S.verts.length) { toast('还没有点，先加几个点吧', 'bad'); return; }
+    if (!S.edges.length) { toast('注意：这个关卡还没有任何边', 'bad', 3200); }
+
+    var text = JSON.stringify(buildJson(), null, 2);
+    var blob = new Blob([text], { type: 'application/json' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = fileName();
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
+    toast('已导出 ' + fileName() + '（可直接放进 levels/，或用游戏里的「导入自定义关卡」加载）', 'good', 4200);
+  }
+
+  $('btnExport').addEventListener('click', doExport);
+
+  /* =========================================================
+     16. 启动
+     ========================================================= */
+  resize();
+  window.addEventListener('resize', function () {
+    resize();
+    updateZoomLabel();
+  });
+
+  indexVerts();
+  setMode('select');
+  $('btnUndo').disabled = true;     // 还没操作过，撤销不该可点
+  afterChange();
+  fitView();
+  updateZoomLabel();
+  requestAnimationFrame(frame);
+
+  // 调试钩子（端到端测试用）
+  window.ED = {
+    S: S,
+    cam: cam,
+    setMode: setMode,
+    addVertexAt: addVertexAt,
+    createEdge: createEdge,
+    deleteSelected: deleteSelected,
+    undo: doUndo,
+    buildJson: buildJson,
+    buildLevel: buildLevel,
+    fileName: fileName,
+    analyze: analyze,
+    worldOf: worldOf,
+    screenOf: screenOf,
+    fitView: fitView,
+    exportNow: doExport
+  };
+})();
+</script>
+</body>
+</html>

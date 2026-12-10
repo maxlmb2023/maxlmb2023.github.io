@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-page-node-id="uhEsNsT6yT1QbKIGVAigvd">
+<head data-page-node-id="yg7riHKQfagYwonkC9ail7">
+<meta charset="utf-8" data-page-node-id="RgPHPCQquoNJhBZTKjWBmI">
+<meta name="viewport" content="width=device-width, initial-scale=1" data-page-node-id="IPv2Y4GL1dEqlK5hFjo8PA">
+<title>XZXISCG · 静态画布</title>
+<style>
+  :root {
+    --bg: #f8f5ee;              /* 很淡的米色：页面与画布共用 */
+    --ink: #3b352c;
+    --ink-soft: #8d8474;
+    --line: rgba(59, 53, 44, 0.16);
+    --accent: #8a6d43;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body { height: 100%; }
+
+  body {
+    margin: 0;
+    padding: 40px 20px;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system,
+      "Helvetica Neue", Arial, sans-serif;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .stage {
+    width: 100%;
+    max-width: 900px;
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+  }
+
+  .stage__head { text-align: center; }
+
+  .stage__title {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: 0.42em;
+    text-indent: 0.42em;
+    color: var(--ink-soft);
+  }
+
+  .stage__sub {
+    margin: 8px 0 0;
+    font-size: 13px;
+    color: var(--ink-soft);
+    opacity: 0.85;
+  }
+
+  .canvas-wrap {
+    position: relative;
+    border-radius: 12px;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    box-shadow: 0 1px 2px rgba(59, 53, 44, 0.04), 0 18px 40px -32px rgba(59, 53, 44, 0.5);
+  }
+
+  #stage-canvas {
+    display: block;
+    width: 100%;
+    height: auto;
+    background: var(--bg); /* 与页面底色一致 */
+  }
+
+  .canvas-empty {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+    letter-spacing: 0.16em;
+    color: var(--ink-soft);
+    opacity: 0.62;
+    pointer-events: none;
+    transition: opacity 0.4s ease;
+  }
+
+  .canvas-empty.is-hidden { opacity: 0; }
+
+  .controls {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+  }
+
+  .btn {
+    appearance: none;
+    min-width: 168px;
+    padding: 13px 44px;
+    border: 1px solid rgba(138, 109, 67, 0.3);
+    border-radius: 999px;
+    background: var(--accent);
+    color: #fdfbf6;
+    font-family: inherit;
+    font-size: 16px;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-indent: 0.14em;
+    cursor: pointer;
+    box-shadow: 0 8px 20px -10px rgba(138, 109, 67, 0.75);
+    transition: transform 0.14s ease, filter 0.2s ease, box-shadow 0.2s ease;
+  }
+
+  .btn:hover { transform: translateY(-1px); filter: brightness(1.06); }
+
+  .btn:active {
+    transform: translateY(0);
+    box-shadow: 0 3px 10px -6px rgba(138, 109, 67, 0.75);
+  }
+
+  .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+  .status {
+    margin: 0;
+    min-height: 18px;
+    font-size: 12.5px;
+    color: var(--ink-soft);
+    text-align: center;
+  }
+
+  .status.is-warn { color: #b4553f; }
+
+  .toast {
+    position: fixed;
+    left: 50%;
+    bottom: 34px;
+    transform: translate(-50%, 14px);
+    padding: 9px 20px;
+    border-radius: 999px;
+    background: rgba(59, 53, 44, 0.9);
+    color: #fdfbf6;
+    font-size: 12.5px;
+    letter-spacing: 0.05em;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.22s ease, transform 0.22s ease;
+  }
+
+  .toast.is-visible { opacity: 1; transform: translate(-50%, 0); }
+
+  noscript {
+    display: block;
+    text-align: center;
+    margin-top: 12px;
+    color: #b4553f;
+  }
+
+  @media (max-width: 560px) {
+    body { padding: 24px 14px; }
+    .btn { min-width: 140px; padding: 12px 32px; font-size: 15px; }
+  }
+</style>
+</head>
+<body data-page-node-id="JwLDXEfmKpsqtHrluDvp6r">
+  <main class="stage" data-page-node-id="4KyqhjC3cQBZIZYS9wHTzH">
+    <header class="stage__head" data-page-node-id="92G8QbMEQlH3uQWn9B2PyR">
+      <h1 class="stage__title" data-page-node-id="gCF1hRyQC8HbidamhkQCof">XZXISCG</h1>
+      <p class="stage__sub" data-page-node-id="qzyQBysY30rD00wvEjrZdO">点击生成，字样会在画布上随机位置出现</p>
+    </header>
+
+    <div class="canvas-wrap" data-page-node-id="h3zFwvLbTXCUwvJuidZvBH">
+      <canvas id="stage-canvas" aria-label="画布" data-page-node-id="rcYe8h9TKchCopuhbTrXr7"></canvas>
+      <p class="canvas-empty" id="canvas-empty" data-page-node-id="cmh32PQxA2UVnQWFNaAap3">画布还是空的</p>
+    </div>
+
+    <div class="controls" data-page-node-id="ezgxSMlsydF7FVTnEkhYBo">
+      <button type="button" id="generate-btn" class="btn" data-page-node-id="u5xhofpaam0uRRym8Iho82">生成</button>
+      <p class="status" id="status" data-page-node-id="FDyzysdPLDc6jIzE2qPhOf">正在初始化…</p>
+    </div>
+  </main>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" data-page-node-id="u6x59AYdvlbD5Mgbj3A3Em"></div>
+  <noscript data-page-node-id="H9OX6OjYiXJzxVaq9AFpdA">本页需要启用 JavaScript 才能生成字样。</noscript>
+
+<script>
+'use strict';
+
+(function () {
+  /* ======================================================================
+   * 配置：全部写死为常量，改完刷新页面即可生效
+   * ==================================================================== */
+  const CONFIG = {
+    // 画布上绘制的文字
+    text: 'XZXISCG',
+
+    // 画布逻辑尺寸（CSS 会按容器等比缩放，坐标始终使用这套数值）
+    canvas: { width: 900, height: 560 },
+
+    // 生成后第 fadeStartSeconds 秒开始变淡，第 fadeEndSeconds 秒完全透明并被移除
+    // （需求原始值：120 / 600）
+    fadeStartSeconds: 20,
+    fadeEndSeconds: 240,
+
+    // 字样与画布边缘的最小留白（逻辑像素）
+    padding: 24,
+
+    // 随机字号：上限取「横向装得下」与「画布高 × maxFontRatio」中的较小值
+    maxFontRatio: 0.18,
+    minFontRatio: 0.5,        // 下限 = 上限 × 该比例
+
+    // 字符宽度 / 字号，用于估算文字宽度（等宽字体约 0.6~0.62）
+    charWidthRatio: 0.62,
+
+    // 随机颜色：HSL 随机取色，明度受限以保证在米色底上清晰可见
+    color: { hue: [0, 359], saturation: [65, 95], lightness: [32, 58] },
+
+    // 本地存储
+    storageKey: 'xzxiscg.static.v1',
+    maxItems: 300
+  };
+
+  /* ======================================================================
+   * 常量派生 & DOM
+   * ==================================================================== */
+  const W = CONFIG.canvas.width;
+  const H = CONFIG.canvas.height;
+  const PAD = CONFIG.padding;
+  const TEXT = CONFIG.text;
+  const FADE_START_MS = CONFIG.fadeStartSeconds * 1000;
+  const FADE_END_MS = CONFIG.fadeEndSeconds * 1000;
+  const FADE_SPAN_MS = Math.max(1, FADE_END_MS - FADE_START_MS);
+
+  const canvas = document.getElementById('stage-canvas');
+  const ctx = canvas.getContext('2d');
+  const btn = document.getElementById('generate-btn');
+  const statusEl = document.getElementById('status');
+  const emptyEl = document.getElementById('canvas-empty');
+  const toastEl = document.getElementById('toast');
+
+  /* ======================================================================
+   * 本地存储
+   * ==================================================================== */
+  let storageAvailable = true;
+
+  function isValidItem(it) {
+    return (
+      it &&
+      typeof it === 'object' &&
+      Number.isFinite(it.x) &&
+      Number.isFinite(it.y) &&
+      Number.isFinite(it.size) &&
+      Number.isFinite(it.createdAt) &&
+      typeof it.color === 'string'
+    );
+  }
+
+  /** 读取本地字样：丢弃结构损坏与已过期的数据，避免脏数据让画面崩掉 */
+  function loadItems() {
+    let raw = null;
+    try {
+      raw = window.localStorage.getItem(CONFIG.storageKey);
+    } catch (err) {
+      storageAvailable = false; // 隐私模式或被策略禁用
+      return [];
+    }
+    if (!raw) return [];
+
+    let parsed;
+    try {
+      parsed = JSON.parse(raw);
+    } catch (err) {
+      return [];
+    }
+    if (!Array.isArray(parsed)) return [];
+
+    const now = Date.now();
+    const out = [];
+    for (const it of parsed) {
+      if (!isValidItem(it)) continue;
+      if (now - it.createdAt >= FADE_END_MS) continue; // 已完全透明，直接丢弃
+      out.push({
+        id: String(it.id || ''),
+        x: Number(it.x),
+        y: Number(it.y),
+        size: Number(it.size),
+        color: String(it.color),
+        text: typeof it.text === 'string' && it.text ? it.text : TEXT,
+        createdAt: Number(it.createdAt)
+      });
+    }
+    return out.slice(-CONFIG.maxItems);
+  }
+
+  function saveItems() {
+    if (!storageAvailable) return;
+    try {
+      window.localStorage.setItem(CONFIG.storageKey, JSON.stringify(items));
+    } catch (err) {
+      storageAvailable = false; // 配额满或存储被禁用
+    }
+  }
+
+  /* ======================================================================
+   * 生成
+   * ==================================================================== */
+  function randInt(min, max) {
+    return Math.floor(Math.random() * (max - min + 1)) + min;
+  }
+
+  function randBetween(range) {
+    return randInt(range[0], range[1]);
+  }
+
+  /** 随机但保证可见的颜色 */
+  function randomColor() {
+    return (
+      'hsl(' +
+      randBetween(CONFIG.color.hue) + ', ' +
+      randBetween(CONFIG.color.saturation) + '%, ' +
+      randBetween(CONFIG.color.lightness) + '%)'
+    );
+  }
+
+  function makeId() {
+    try {
+      if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+        return window.crypto.randomUUID();
+      }
+    } catch (err) {
+      /* 某些环境下非安全上下文不可用，走下面的兜底 */
+    }
+    return 'x-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+  }
+
+  function randomItem(now) {
+    // 字号上限：横向不能溢出，纵向不能过高
+    const maxByWidth = (W - PAD * 2) / (TEXT.length * CONFIG.charWidthRatio);
+    const maxByHeight = H * CONFIG.maxFontRatio;
+    const maxSize = Math.max(16, Math.min(maxByWidth, maxByHeight));
+    const minSize = Math.max(12, Math.round(maxSize * CONFIG.minFontRatio));
+    const size = randInt(minSize, Math.round(maxSize));
+
+    // 按实际字号算出的文字宽度，保证左右都留得住边距
+    const textWidth = size * CONFIG.charWidthRatio * TEXT.length;
+    const xSpan = Math.max(1, W - textWidth - PAD * 2);
+    const ySpan = Math.max(1, H - size - PAD * 2);
+
+    return {
+      id: makeId(),
+      x: Math.round(PAD + Math.random() * xSpan),
+      y: Math.round(PAD + size + Math.random() * ySpan),
+      size: size,
+      color: randomColor(),
+      text: TEXT,
+      createdAt: now
+    };
+  }
+
+  /* ======================================================================
+   * 渲染
+   * ==================================================================== */
+  let items = loadItems();
+  saveItems(); // 启动时归一化一次：把过期与结构损坏的记录立刻从存储里清掉
+  let lastStatus = '';
+
+  function resizeCanvas() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(W * dpr);
+    canvas.height = Math.round(H * dpr);
+    canvas.style.aspectRatio = W + ' / ' + H;
+    // 之后所有绘制都用 0..W / 0..H 的逻辑坐标
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function updateStatus() {
+    let text;
+    if (!storageAvailable) {
+      text = '当前浏览器不允许本地存储，刷新后画布会清空';
+    } else if (items.length === 0) {
+      text =
+        '点击「生成」· 第 ' + CONFIG.fadeStartSeconds + ' 秒起变淡 · 第 ' +
+        CONFIG.fadeEndSeconds + ' 秒消失 · 数据保存在本机浏览器';
+    } else {
+      text =
+        '画布上 ' + items.length + ' 个字样 · 第 ' + CONFIG.fadeStartSeconds +
+        ' 秒起变淡 · 第 ' + CONFIG.fadeEndSeconds + ' 秒消失';
+    }
+    if (text !== lastStatus) {
+      lastStatus = text;
+      statusEl.textContent = text;
+      statusEl.classList.toggle('is-warn', !storageAvailable);
+    }
+  }
+
+  function render() {
+    const now = Date.now();
+
+    // 完全透明的字样直接移除，并立刻落盘（此后不再参与任何判定）
+    if (items.length) {
+      const before = items.length;
+      items = items.filter(function (it) {
+        return now - it.createdAt < FADE_END_MS;
+      });
+      if (items.length !== before) saveItems();
+    }
+
+    ctx.clearRect(0, 0, W, H);
+
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      const age = now - it.createdAt;
+
+      // age <     fadeStart  → 完全不透明
+      // fadeStart ~ fadeEnd   → 线性变淡
+      // age >=    fadeEnd     → 已被上面的 filter 移除
+      let alpha = 1;
+      if (age > FADE_START_MS) {
+        alpha = Math.max(0, 1 - (age - FADE_START_MS) / FADE_SPAN_MS);
+      }
+      if (alpha <= 0) continue;
+
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = it.color;
+      ctx.font = '700 ' + it.size + 'px "Courier New", ui-monospace, SFMono-Regular, Menlo, monospace';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'alphabetic';
+      ctx.fillText(it.text, it.x, it.y);
+    }
+    ctx.globalAlpha = 1;
+
+    emptyEl.classList.toggle('is-hidden', items.length > 0);
+    updateStatus();
+
+    window.requestAnimationFrame(render);
+  }
+
+  /* ======================================================================
+   * 交互
+   * ==================================================================== */
+  let toastTimer = 0;
+
+  function showToast(text) {
+    toastEl.textContent = text;
+    toastEl.classList.add('is-visible');
+    window.clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(function () {
+      toastEl.classList.remove('is-visible');
+    }, 1600);
+  }
+
+  function generate() {
+    const item = randomItem(Date.now());
+    items.push(item);
+    if (items.length > CONFIG.maxItems) {
+      items = items.slice(-CONFIG.maxItems);
+    }
+    saveItems();
+    showToast('已生成');
+  }
+
+  btn.addEventListener('click', generate);
+
+  // 同标签页内的其它入口（例如键盘回车）也走同一个按钮，不额外绑定
+
+  resizeCanvas();
+  render();
+})();
+</script>
+</body>
+</html>
